@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase/client";
 import type { UserProfile } from "@/lib/auth";
@@ -36,7 +36,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [managedUniversityName, setManagedUniversityName] = useState<string | null>(null);
 
+  // آخر مستخدم حمّلنا ملفه الشخصي: يمنع إعادة استدعاء /api/me عند كل عودة للتبويب أو تجديد للرمز.
+  const loadedUserIdRef = useRef<string | null>(null);
+
   const loadMe = useCallback(async (activeSession: Session | null) => {
+    loadedUserIdRef.current = activeSession?.user?.id ?? null;
     if (!activeSession?.access_token) {
       setUser(null);
       setProfile(null);
@@ -83,9 +87,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (cancelled) return;
-      setSession(nextSession ?? null);
+      // INITIAL_SESSION تُعالَج أعلاه عبر getSession (كانت تُسبب طلب /api/me مكررًا في كل تحميل صفحة).
+      if (event === "INITIAL_SESSION") return;
+      setSession(nextSession ?? null); // الرمز المحدَّث مطلوب لباقي المكوّنات
+      // تجديد الرمز أو SIGNED_IN عند العودة للتبويب لنفس المستخدم لا يغيّر الملف الشخصي: لا داعي لطلب جديد.
+      if (event === "TOKEN_REFRESHED") return;
+      const nextUserId = nextSession?.user?.id ?? null;
+      if (event === "SIGNED_IN" && nextUserId && nextUserId === loadedUserIdRef.current) return;
       loadMe(nextSession ?? null);
     });
 

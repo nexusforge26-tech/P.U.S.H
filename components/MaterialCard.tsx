@@ -25,6 +25,7 @@ export default function MaterialCard({ material }: { material: Material }) {
                 src={youtubeThumb(material.youtube_id)}
                 alt=""
                 fill
+                unoptimized
                 sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 340px"
                 className="object-cover opacity-90 transition duration-500 group-hover:scale-105 group-hover:opacity-100"
               />

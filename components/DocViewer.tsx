@@ -29,12 +29,38 @@ export default function DocViewer({ material, className = "" }: DocViewerProps) 
     setMetaResolved(false);
     setErrorMsg(null);
 
-    fetch(`/api/dl/${encodeURIComponent(material.id)}?mode=meta`)
-      .then(async (r) => {
-        const data = await r.json().catch(() => null);
+    // نتيجة meta ثابتة عمليًا لبضع دقائق: نخزّنها في sessionStorage فلا يُستدعى السيرفر/Drive عند كل رجوع لنفس المادة.
+    const cacheKey = `push-meta:${material.id}`;
+    let cachedMeta: unknown = null;
+    try {
+      const raw = window.sessionStorage.getItem(cacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { t?: number; data?: unknown };
+        if (parsed.t && Date.now() - parsed.t < 5 * 60 * 1000) cachedMeta = parsed.data;
+      }
+    } catch {
+      cachedMeta = null;
+    }
+
+    const request: Promise<{ ok: boolean; data: any }> = cachedMeta
+      ? Promise.resolve({ ok: true, data: cachedMeta })
+      : fetch(`/api/dl/${encodeURIComponent(material.id)}?mode=meta`).then(async (r) => {
+          const data = await r.json().catch(() => null);
+          if (r.ok && data?.accessible) {
+            try {
+              window.sessionStorage.setItem(cacheKey, JSON.stringify({ t: Date.now(), data }));
+            } catch {
+              // sessionStorage غير متاح
+            }
+          }
+          return { ok: r.ok, data };
+        });
+
+    request
+      .then(async ({ ok, data }) => {
         if (cancelled) return;
 
-        if (r.ok && data?.accessible && data?.previewUrl) {
+        if (ok && data?.accessible && data?.previewUrl) {
           setPreviewUrl(data.previewUrl);
           setStreamUrl(data.streamUrl || null);
           setMimeType(typeof data.mimeType === "string" ? data.mimeType : null);

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { unstable_cache } from "next/cache";
 import SearchBox from "@/components/SearchBox";
 import FilterBar from "@/components/FilterBar";
 import MaterialCard from "@/components/MaterialCard";
@@ -28,6 +29,14 @@ interface Props {
 }
 
 const PAGE_SIZE = 12;
+
+// الصفحة ديناميكية بسبب searchParams فلا تُخزَّن كاملة؛ نخزّن نتيجة الاستعلام للتصفح بالفلاتر (بدون نص بحث)
+// 30 ثانية حتى لا يضرب كل زائر قاعدة البيانات ويعيد بناء الصفحة. عمليات البحث النصي تبقى مباشرة.
+const cachedSearchMaterials = unstable_cache(
+  async (filtersJson: string) => searchMaterials(JSON.parse(filtersJson)),
+  ["browse-materials"],
+  { revalidate: 30, tags: ["materials"] }
+);
 
 /**
  * ينشئ أرقام الصفحات مع اختصار (…) عندما يكون عدد الصفحات كبيرًا.
@@ -62,7 +71,7 @@ export default async function BrowsePage({ searchParams: searchParamsPromise }: 
   let errored = false;
 
   try {
-    const r = await searchMaterials({
+    const filters = {
       q: searchParams.q,
       universityId: searchParams.university,
       courseId: searchParams.course,
@@ -72,7 +81,10 @@ export default async function BrowsePage({ searchParams: searchParamsPromise }: 
       sort,
       page,
       pageSize: PAGE_SIZE,
-    });
+    };
+    const r = searchParams.q?.trim()
+      ? await searchMaterials(filters)
+      : await cachedSearchMaterials(JSON.stringify(filters));
     items = r.items;
     count = r.count;
   } catch {

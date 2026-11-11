@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import MaterialCard from "@/components/MaterialCard";
 import FavoriteCourseButton from "@/components/FavoriteCourseButton";
@@ -10,6 +11,10 @@ import {
   searchMaterials,
 } from "@/lib/data";
 
+// تفادي تكرار نفس الاستعلام بين generateMetadata والصفحة
+const cachedGetUniversityById = cache(getUniversityById);
+const cachedGetCourseById = cache(getCourseById);
+
 export const revalidate = 30;
 
 export async function generateMetadata({
@@ -19,8 +24,8 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id, courseId } = await params;
   const [university, course] = await Promise.all([
-    getUniversityById(id).catch(() => null),
-    getCourseById(courseId).catch(() => null),
+    cachedGetUniversityById(id).catch(() => null),
+    cachedGetCourseById(courseId).catch(() => null),
   ]);
   if (!university || !course) return { title: "مساق غير موجود" };
 
@@ -45,8 +50,8 @@ export default async function CourseMaterialsPage({
 }) {
   const { id, courseId } = await params;
   const [university, course] = await Promise.all([
-    getUniversityById(id).catch(() => null),
-    getCourseById(courseId).catch(() => null),
+    cachedGetUniversityById(id).catch(() => null),
+    cachedGetCourseById(courseId).catch(() => null),
   ]);
   if (!university || !course || course.university_id !== university.id) notFound();
 

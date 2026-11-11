@@ -85,8 +85,18 @@ function Dashboard() {
   useEffect(() => {
     loadPendingCounts(true);
     // يستخدم authFetch الذي يجلب أحدث توكن من الجلسة عند كل استدعاء فلا يتجمد العداد بعد ساعة
-    const t = setInterval(() => loadPendingCounts(false), 30000);
-    return () => clearInterval(t);
+    // لا نستطلع والتبويب مخفي (كان يعمل كل 30 ثانية حتى لو تُرك مفتوحًا بالخلفية).
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") loadPendingCounts(false);
+    }, 60000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") loadPendingCounts(false);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [loadPendingCounts]);
 
   const groups: NavGroup[] = [

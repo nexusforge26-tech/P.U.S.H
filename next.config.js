@@ -49,6 +49,8 @@ const nextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // الشعار ثابت: نسمح للمتصفح وCDN بتخزينه طويلًا بدل إعادة طلبه (كان max-age=0 افتراضيًا)
+      { source: "/push-logo.jpg", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
       // واجهات API لا يجب تخزينها في الكاش المشترك
       { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
       // معاينة الملف داخل الموقع (iframe من نفس النطاق): نسمح بالتضمين من الموقع نفسه فقط.

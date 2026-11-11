@@ -13,7 +13,17 @@ import { getClientIp, isUuid, rateLimit, shouldCountDownload, tooManyRequests } 
 
 export const runtime = "nodejs";
 
-const DIRECT_STREAM_LIMIT_BYTES = 20 * 1024 * 1024;
+// تمرير الملفات عبر دالة السيرفر هو أكبر مستهلك للمعالج والنطاق الترددي؛ لذلك نقتصر عليه للملفات الصغيرة فقط
+// (لتحتفظ بالاسم العربي)، وأي ملف أكبر يُحوَّل مباشرة إلى Google Drive. يمكن تعديل الحد بمتغير DL_PROXY_MAX_BYTES (0 = تعطيل التمرير كليًا).
+const DIRECT_STREAM_LIMIT_BYTES = (() => {
+  const raw = Number(process.env.DL_PROXY_MAX_BYTES);
+  return Number.isFinite(raw) && raw >= 0 ? raw : 2 * 1024 * 1024;
+})();
+
+// كاش قصير لبيانات المادة حتى لا تُرسل كل معاينة/تنزيل استعلامًا لقاعدة البيانات.
+type DlMaterialRow = { id: string; title_ar: string | null; drive_link: string | null; youtube_id: string | null };
+const materialRowCache = new Map<string, { exp: number; row: DlMaterialRow }>();
+const MATERIAL_ROW_TTL_MS = 60_000;
 
 // أنواع آمنة للعرض داخل المتصفح (inline). أي نوع آخر يُنزَّل كمرفق دائمًا حتى لا يُنفَّذ كصفحة على نطاق الموقع.
 const INLINE_SAFE_MIME = /^(application\/pdf|image\/(png|jpe?g|webp|gif))$/i;
@@ -51,11 +61,24 @@ export async function GET(
   const limit = rateLimit(`dl-route:${ip}:${mode === "meta" ? "meta" : "file"}`, mode === "meta" ? 120 : 60, 60_000);
   if (!limit.ok) return tooManyRequests(limit.retryAfterSec);
 
-  const { data: mat, error: matError } = await supabaseAdmin
-    .from("materials")
-    .select("id, title_ar, drive_link, youtube_id")
-    .eq("id", id)
-    .maybeSingle();
+  let mat: DlMaterialRow | null = null;
+  let matError: { message: string } | null = null;
+  const cachedRow = materialRowCache.get(id);
+  if (cachedRow && cachedRow.exp > Date.now()) {
+    mat = cachedRow.row;
+  } else {
+    const res = await supabaseAdmin
+      .from("materials")
+      .select("id, title_ar, drive_link, youtube_id")
+      .eq("id", id)
+      .maybeSingle();
+    matError = res.error;
+    mat = (res.data as DlMaterialRow | null) ?? null;
+    if (mat) {
+      if (materialRowCache.size > 1000) materialRowCache.clear();
+      materialRowCache.set(id, { exp: Date.now() + MATERIAL_ROW_TTL_MS, row: mat });
+    }
+  }
 
   if (matError) {
     console.error("[dl] material lookup failed:", matError.message);
@@ -149,7 +172,8 @@ export async function GET(
     .slice(0, 120) || "push-material";
   const downloadFileName = cleanTitle.toLowerCase().endsWith(ext) ? cleanTitle : `${cleanTitle}${ext}`;
 
-  const canStreamDirectly = sizeBytes === 0 || sizeBytes <= DIRECT_STREAM_LIMIT_BYTES;
+  // حجم غير معروف (0) = لا نمرّره عبر السيرفر؛ نحوّل إلى Drive بدل المخاطرة بملف كبير.
+  const canStreamDirectly = sizeBytes > 0 && sizeBytes <= DIRECT_STREAM_LIMIT_BYTES;
 
   if (mode === "stream") {
     if (canStreamDirectly) {

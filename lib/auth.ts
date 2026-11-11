@@ -40,8 +40,10 @@ import { isConfiguredOwnerEmail } from "@/lib/roles";
 // ذاكرة مؤقتة قصيرة (10 ثوانٍ) لنتيجة التحقق من الجلسة: كل طلب API كان يتطلب رحلتين إلى Supabase
 // (التحقق من الرمز ثم قراءة الملف الشخصي)، ولوحة الإدارة وصفحة الحساب ترسل عدة طلبات متوازية.
 // مدتها قصيرة عمدًا حتى لا يتأخر أثر تغيير الدور أو إلغاء الجلسة، ونُفرغها فور حفظ الملف الشخصي أو تغيير الدور.
-const ACCOUNT_CACHE_TTL_MS = 10_000;
+const ACCOUNT_CACHE_TTL_MS = 30_000;
 const accountCache = new Map<string, { exp: number; userId: string; value: AccountResult }>();
+// طلبات متزامنة بنفس الرمز (لوحة الإدارة/الحساب ترسل عدة طلبات معًا) تشترك في استعلام واحد بدل تكراره.
+const accountInflight = new Map<string, Promise<AccountResult | null>>();
 
 export function invalidateAccountCache(userId: string) {
   for (const [k, v] of accountCache.entries()) {
@@ -60,7 +62,12 @@ export async function getRequestUser(req: NextRequest) {
   const hit = accountCache.get(key);
   if (hit && hit.exp > Date.now()) return hit.value;
 
-  const value = await loadAccount(token);
+  let pending = accountInflight.get(key);
+  if (!pending) {
+    pending = loadAccount(token).finally(() => accountInflight.delete(key));
+    accountInflight.set(key, pending);
+  }
+  const value = await pending;
   if (!value) {
     accountCache.delete(key);
     return null;

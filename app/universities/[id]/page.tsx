@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getCourses, getUniversityById } from "@/lib/data";
 import UniversityCourseList from "@/components/UniversityCourseList";
+
+// تفادي تكرار نفس الاستعلام بين generateMetadata والصفحة
+const cachedGetUniversityById = cache(getUniversityById);
 
 export const revalidate = 60;
 
@@ -12,7 +16,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const university = await getUniversityById(id).catch(() => null);
+  const university = await cachedGetUniversityById(id).catch(() => null);
   if (!university) return { title: "جامعة غير موجودة" };
   return {
     title: `مساقات ${university.name_ar}`,
@@ -27,7 +31,7 @@ export async function generateMetadata({
 
 export default async function UniversityCoursesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const university = await getUniversityById(id).catch(() => null);
+  const university = await cachedGetUniversityById(id).catch(() => null);
   if (!university) notFound();
   const courses = await getCourses(id).catch(() => []);
 

@@ -1,5 +1,8 @@
 import type { MetadataRoute } from "next";
 import { getCourses, getUniversities, searchMaterials } from "@/lib/data";
+// الخريطة تُبنى من آلاف الصفوف؛ نخزّنها 6 ساعات (وتُجدَّد فورًا عند قبول مساهمة عبر revalidatePath).
+export const revalidate = 21600;
+
 const MATERIAL_PAGE_SIZE = 500;
 const MAX_SITEMAP_URLS = 45_000;
 

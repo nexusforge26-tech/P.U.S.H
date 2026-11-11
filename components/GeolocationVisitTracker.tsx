@@ -56,7 +56,8 @@ export default function GeolocationVisitTracker() {
         if (currentUserId.current !== expectedUserId) return;
         setState(error.code === error.PERMISSION_DENIED ? "denied" : "error");
       },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 }
+      // التحقق على مستوى الدولة لا يحتاج GPS عالي الدقة؛ نقبل موقعًا مخزّنًا حتى 10 دقائق.
+      { enableHighAccuracy: false, maximumAge: 10 * 60 * 1000, timeout: 15_000 }
     );
   }, []);
 
@@ -77,7 +78,8 @@ export default function GeolocationVisitTracker() {
 
     const userId = memberId;
     let cancelled = false;
-    const visitKey = `push-location-check:${userId}:${Math.floor(performance.timeOrigin)}`;
+    // مرة واحدة لكل جلسة تبويب لكل عضو (كان المفتاح يتغير مع كل إعادة تحميل فيُعاد تشغيل GPS وطلب API وكتابة DB في كل صفحة).
+    const visitKey = `push-location-check:${userId}`;
     if (
       automaticAttemptRef.current === visitKey ||
       automaticAttemptRef.current === `${visitKey}:started`

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import YouTubePlayer from "@/components/YouTubePlayer";
 import TypeBadge from "@/components/TypeBadge";
 import DownloadButton from "@/components/DownloadButton";
@@ -14,13 +15,16 @@ import { youtubeThumb } from "@/lib/youtube";
 
 export const revalidate = 30;
 
+// generateMetadata والصفحة كانا يستدعيان نفس الاستعلام مرتين لكل عرض؛ cache تدمجهما في استعلام واحد.
+const getMaterial = cache(getMaterialById);
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const material = await getMaterialById(id).catch(() => null);
+  const material = await getMaterial(id).catch(() => null);
   if (!material) {
     return { title: "مادة غير موجودة" };
   }
@@ -61,7 +65,7 @@ export default async function MaterialPage({ params }: { params: Promise<{ id: s
   const { id } = await params;
   let material;
   try {
-    material = await getMaterialById(id);
+    material = await getMaterial(id);
   } catch {
     material = null;
   }
